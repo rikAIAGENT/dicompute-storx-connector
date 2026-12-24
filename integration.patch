@@ -1,0 +1,126 @@
+diff --git a/apps/api/src/knowledge-base-connector-http.ts b/apps/api/src/knowledge-base-connector-http.ts
+index c7d1339..67a93b0 100644
+--- a/apps/api/src/knowledge-base-connector-http.ts
++++ b/apps/api/src/knowledge-base-connector-http.ts
+@@ -24,0 +25,5 @@
++/** Native SDK operations share the same cancellation context as HTTP connectors. */
++export function connectorSyncSignal(): AbortSignal | undefined {
++  return syncSignal.getStore();
++}
++
+diff --git a/apps/api/src/knowledge-base-connectors.ts b/apps/api/src/knowledge-base-connectors.ts
+index a6f3c72..919d0ae 100644
+--- a/apps/api/src/knowledge-base-connectors.ts
++++ b/apps/api/src/knowledge-base-connectors.ts
+@@ -267,0 +268 @@
++  storx: ["check vault read grant and prefix", "no UTF-8 Markdown or text files"],
+@@ -650,0 +652,3 @@
++import { storxAdapter } from "./knowledge-base-connector-storx";
++registerConnectorAdapter(storxAdapter);
++
+diff --git a/apps/console/app/knowledge-bases/KbConnectors.tsx b/apps/console/app/knowledge-bases/KbConnectors.tsx
+index 6886e30..2a35b0b 100644
+--- a/apps/console/app/knowledge-bases/KbConnectors.tsx
++++ b/apps/console/app/knowledge-bases/KbConnectors.tsx
+@@ -39,0 +40 @@
++  storxConnectorBody,
+@@ -63,0 +65 @@
++  | "storx"
+@@ -83,0 +86 @@
++  storx: { title: "typeStorx", help: "storxHelp", invalid: "invalidStorx" },
+@@ -174,0 +178,5 @@
++    storxBucket: "",
++    storxPrefix: "",
++    storxRegion: "us-east-1",
++    storxId: "",
++    storxSecret: "",
+@@ -356 +364 @@
+-    const body =
++    const body = kind === "storx" ? storxConnectorBody(other) :
+@@ -437,0 +446,2 @@
++      storxId: "",
++      storxSecret: "",
+@@ -530 +540,4 @@
+-          <Button variant="ghost" onClick={() => setPicking((p) => !p)} className="px-2 text-xs">
++          <Button variant="ghost" onClick={() => {
++            setOther((o) => ({ ...o, storxId: "", storxSecret: "" }));
++            setPicking((p) => !p);
++          }} className="px-2 text-xs">
+@@ -795,0 +809,2 @@
++              setOtherBad(false);
++              setOther((o) => ({ ...o, storxId: "", storxSecret: "" }));
+@@ -802,0 +818 @@
++            <option value="storx">{t("typeStorx")}</option>
+@@ -910,0 +927,17 @@
++          ) : kind === "storx" ? (
++            <>
++              {(["storxBucket", "storxPrefix", "storxRegion", "storxId", "storxSecret"] as const).map((field) => (
++                <label key={field} className="flex flex-col gap-1 text-sm text-text-primary">
++                  {t(field)}
++                  <Input
++                    type={field === "storxSecret" || field === "storxId" ? "password" : "text"}
++                    autoComplete="off"
++                    spellCheck={false}
++                    value={other[field]}
++                    onChange={setO(field)}
++                    className="font-mono text-xs"
++                  />
++                </label>
++              ))}
++              <p className="text-xs text-text-secondary">{t("credentialNote")}</p>
++            </>
+diff --git a/apps/console/lib/i18n/messages/kb-connectors.ts b/apps/console/lib/i18n/messages/kb-connectors.ts
+index 0fa5a6f..e04d41f 100644
+--- a/apps/console/lib/i18n/messages/kb-connectors.ts
++++ b/apps/console/lib/i18n/messages/kb-connectors.ts
+@@ -40,0 +41,8 @@
++  | "typeStorx"
++  | "storxHelp"
++  | "invalidStorx"
++  | "storxBucket"
++  | "storxPrefix"
++  | "storxRegion"
++  | "storxId"
++  | "storxSecret"
+@@ -191,0 +200,8 @@
++  typeStorx: "StorX Network",
++  storxHelp: "Use read-only keys for one folder at gateway.storx.io. Anyone with access to this knowledge base can search its imported text and Markdown files.",
++  invalidStorx: "Check the vault, region and keys. End the folder path with /.",
++  storxBucket: "Vault name",
++  storxPrefix: "Folder prefix (for example, docs/)",
++  storxRegion: "Signing region",
++  storxId: "Access key ID",
++  storxSecret: "Secret access key",
+@@ -350,0 +367,8 @@
++  typeStorx: "StorX Network",
++  storxHelp: "Usa claves de solo lectura para una carpeta en gateway.storx.io. Quien tenga acceso a esta base podrá buscar en los archivos de texto y Markdown importados.",
++  invalidStorx: "Revisa la bóveda, la región y las claves. Termina la ruta con /.",
++  storxBucket: "Nombre de la bóveda",
++  storxPrefix: "Prefijo de carpeta (por ejemplo, docs/)",
++  storxRegion: "Región de firma",
++  storxId: "ID de clave de acceso",
++  storxSecret: "Clave de acceso secreta",
+diff --git a/apps/console/lib/kb-connector-bodies.ts b/apps/console/lib/kb-connector-bodies.ts
+index 25bfa3d..40a22bd 100644
+--- a/apps/console/lib/kb-connector-bodies.ts
++++ b/apps/console/lib/kb-connector-bodies.ts
+@@ -388,0 +389,19 @@
++
++export function storxConnectorBody(fields: {
++  storxBucket: string;
++  storxPrefix: string;
++  storxRegion: string;
++  storxId: string;
++  storxSecret: string;
++}): ConnectorBody | undefined {
++  const bucket = fields.storxBucket.trim();
++  const prefix = fields.storxPrefix.trim();
++  const region = fields.storxRegion.trim();
++  const accessKey = fields.storxId.trim();
++  const secret = fields.storxSecret.trim();
++  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket) || !/^[a-z0-9-]{1,32}$/.test(region) ||
++      !prefix.endsWith("/") || prefix.length > 200 || !accessKey || !secret ||
++      !prefix.slice(0, -1).split("/").every(part => part !== "." && part !== ".." && /^[\p{L}\p{N} _.,()@+-]+$/u.test(part))) return undefined;
++  return { type: "storx", config: { bucket, prefix, region },
++    credentials: { access_key_id: accessKey, secret_access_key: secret } };
++}
